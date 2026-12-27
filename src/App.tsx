@@ -226,11 +226,12 @@ function AuthScreen({ onDemo }: { onDemo: () => void }) {
     }
     setBusy(true)
     try {
+      const redirectUrl = new URL(import.meta.env.BASE_URL, window.location.origin).toString()
       if (mode === 'signup') {
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: redirectUrl },
         })
         if (authError) throw authError
         setNotice(data.session
@@ -241,7 +242,7 @@ function AuthScreen({ onDemo }: { onDemo: () => void }) {
         if (authError) throw authError
       } else {
         const { error: authError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: window.location.origin,
+          redirectTo: redirectUrl,
         })
         if (authError) throw authError
         setNotice('Nếu email có tài khoản, liên kết đặt lại mật khẩu sẽ được gửi.')
