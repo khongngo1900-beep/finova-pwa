@@ -34,6 +34,8 @@ import {
   ImagePlus,
   CalendarRange,
   Percent,
+  Wrench,
+  Gamepad2,
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import {
@@ -63,8 +65,10 @@ import {
   validateImportedData,
 } from './utils'
 import './App.css'
+import { ClockBadge, GamesPage, UtilitiesPage, WeatherBadge } from './ExtraPages'
+import { useWeather } from './useWeather'
 
-type Page = 'overview' | 'transactions' | 'budgets' | 'categories' | 'settings'
+type Page = 'overview' | 'transactions' | 'budgets' | 'categories' | 'settings' | 'utilities' | 'games'
 type Modal = 'transaction' | 'category' | 'budget' | null
 
 const iconMap = {
@@ -312,6 +316,7 @@ function AccountDataGate({ user }: { user: User }) {
 function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: User | null; initialData: AppData; demo?: boolean; onExitDemo?: () => void }) {
   const [data, setData] = useState<AppData>(initialData)
   const [today] = useState(() => new Date())
+  const [now, setNow] = useState(() => new Date())
   const [page, setPage] = useState<Page>('overview')
   const [mobileMenu, setMobileMenu] = useState(false)
   const [modal, setModal] = useState<Modal>(null)
@@ -322,6 +327,16 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
   const [syncAttempt, setSyncAttempt] = useState(0)
   const [receiptUrls, setReceiptUrls] = useState<Record<string, string | null>>({})
   const importInputRef = useRef<HTMLInputElement>(null)
+  const avatarInputRef = useRef<HTMLInputElement>(null)
+  const avatarKey = `finova-avatar:${demo ? 'demo' : user?.id || 'guest'}`
+  const [avatar, setAvatar] = useState(() => {
+    try {
+      return localStorage.getItem(avatarKey) || ''
+    } catch {
+      return ''
+    }
+  })
+  const weather = useWeather()
 
   const updateData = (updater: (current: AppData) => AppData) => {
     if (!demo) setSyncStatus('saving')
@@ -371,12 +386,47 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
   }, [data.settings.theme])
 
   useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 2600)
     return () => window.clearTimeout(timer)
   }, [toast])
 
   const notify = (message: string) => setToast(message)
+  const saveAvatar = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    event.target.value = ''
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      notify('Ảnh đại diện cần là tệp hình ảnh tối đa 5 MB.')
+      return
+    }
+    try {
+      const bitmap = await createImageBitmap(file)
+      const canvas = document.createElement('canvas')
+      const size = 256
+      canvas.width = size
+      canvas.height = size
+      const scale = Math.max(size / bitmap.width, size / bitmap.height)
+      const width = bitmap.width * scale
+      const height = bitmap.height * scale
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Không xử lý được ảnh trên thiết bị này.')
+      context.drawImage(bitmap, (size - width) / 2, (size - height) / 2, width, height)
+      bitmap.close()
+      const image = canvas.toDataURL('image/jpeg', 0.78)
+      localStorage.setItem(avatarKey, image)
+      setAvatar(image)
+      notify('Đã cập nhật ảnh đại diện trên thiết bị này.')
+    } catch (avatarError) {
+      notify(avatarError instanceof Error ? avatarError.message : 'Không thể lưu ảnh đại diện.')
+    }
+  }
+
   const retrySync = () => {
     setSyncStatus('saving')
     setSyncAttempt((value) => value + 1)
@@ -540,8 +590,19 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
     { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
     { id: 'transactions', label: 'Giao dịch', icon: ReceiptText },
     { id: 'budgets', label: 'Ngân sách', icon: Target },
+    { id: 'utilities', label: 'Tiện ích', icon: Wrench },
+    { id: 'games', label: 'Trò chơi', icon: Gamepad2 },
     { id: 'categories', label: 'Danh mục', icon: SlidersHorizontal },
   ]
+  const pageGuides: Record<Page, string> = {
+    overview: 'Xem tổng thu, chi và số dư theo tháng. Chọn kỳ báo cáo ở phía trên; dùng “Thêm giao dịch” để ghi khoản thu hoặc chi.',
+    transactions: 'Dùng bộ lọc để tìm giao dịch theo thời gian, loại hoặc danh mục. Nhấn biểu tượng bút để sửa, thùng rác để xóa.',
+    budgets: 'Nhập hạn mức chi tiêu tháng cho từng danh mục rồi nhấn Lưu. Thanh màu giúp bạn theo dõi mức đã sử dụng.',
+    categories: 'Tạo hoặc sửa danh mục thu chi để sổ giao dịch phù hợp hơn với nhu cầu của bạn.',
+    settings: 'Chọn giao diện, cài tỷ lệ thuế ước tính và xuất/nhập bản sao lưu dữ liệu.',
+    utilities: 'Thời tiết cần quyền vị trí; QR cần quyền camera và HTTPS. Tỷ giá cần Internet. Nhắc giờ chỉ hoạt động khi trang này đang mở.',
+    games: 'Chọn đáp án trong trò đố vui, thử gợi ý thơ theo chủ đề hoặc bấm để đọc câu châm ngôn khác.',
+  }
 
   return (
     <div className="app-shell">
@@ -568,7 +629,14 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
             {data.settings.theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
             <span>{data.settings.theme === 'light' ? 'Giao diện tối' : 'Giao diện sáng'}</span>
           </button>
-          <div className="profile"><div className="avatar">{demo ? 'DE' : (user?.email || 'U').slice(0, 2).toUpperCase()}</div><div><strong>{demo ? 'Tài khoản dùng thử' : user?.email}</strong><span>{demo ? 'Dữ liệu mẫu · chỉ trong phiên này' : 'Tài khoản Supabase'}</span></div></div>
+          <div className="profile">
+            <button className="avatar-button" onClick={() => avatarInputRef.current?.click()} title="Thay đổi ảnh đại diện" aria-label="Thay đổi ảnh đại diện">
+              {avatar ? <img className="avatar" src={avatar} alt="" /> : <span className="avatar">{demo ? 'DE' : (user?.email || 'U').slice(0, 2).toUpperCase()}</span>}
+              <span className="avatar-edit"><ImagePlus size={12} /></span>
+            </button>
+            <div><strong>{demo ? 'Tài khoản dùng thử' : user?.email}</strong><span>{demo ? 'Dữ liệu mẫu · chỉ trong phiên này' : 'Tài khoản Supabase'}</span></div>
+            <input ref={avatarInputRef} className="avatar-file-input" type="file" accept="image/*" onChange={(event) => void saveAvatar(event)} />
+          </div>
           <button className="nav-item signout-button" onClick={() => { void signOut() }}><LogOut size={19} /><span>{demo ? 'Thoát dùng thử' : 'Đăng xuất'}</span></button>
         </div>
       </aside>
@@ -581,11 +649,18 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
             <span>{new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(today)}</span>
             <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(today)}</strong>
           </div>
+          <ClockBadge now={now} />
+          <WeatherBadge controller={weather} />
           <button className={`sync-indicator ${visibleSyncStatus}`} onClick={() => visibleSyncStatus === 'error' && retrySync()} title={visibleSyncStatus === 'error' ? 'Bấm để thử đồng bộ lại' : undefined}>
             <i />{visibleSyncStatus === 'demo' ? 'Bản demo · không lưu dữ liệu' : visibleSyncStatus === 'saving' ? 'Đang đồng bộ...' : visibleSyncStatus === 'error' ? 'Lỗi đồng bộ · Thử lại' : 'Đã đồng bộ'}
           </button>
           <button className="top-add" onClick={openNewTransaction}><Plus size={18} /><span>Thêm giao dịch</span></button>
         </header>
+
+        <details className="beginner-guide">
+          <summary><span>Hướng dẫn nhanh cho người mới</span><span className="guide-page">{navItems.find((item) => item.id === page)?.label || 'Cài đặt'}</span></summary>
+          <p>{pageGuides[page]}</p>
+        </details>
 
         {page === 'overview' && <Overview data={data} onAdd={openNewTransaction} onPage={setPage} onEdit={openEditTransaction} />}
         {page === 'transactions' && <TransactionsPage data={data} receiptUrls={receiptUrls} onAdd={openNewTransaction} onEdit={openEditTransaction} onDelete={deleteTransaction} onExportCSV={(transactions) => exportCSV({ ...data, transactions })} />}
@@ -598,6 +673,8 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
           notify('Đã cập nhật hạn mức')
         }} />}
         {page === 'categories' && <CategoriesPage data={data} onAdd={openNewCategory} onEdit={openEditCategory} onDelete={deleteCategory} />}
+        {page === 'utilities' && <UtilitiesPage weather={weather} />}
+        {page === 'games' && <GamesPage />}
         {page === 'settings' && (
           <SettingsPage
             data={data}
