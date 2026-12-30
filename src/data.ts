@@ -40,6 +40,9 @@ export function createDemoData(): AppData {
       { categoryId: 'bills', amount: 2500000 },
       { categoryId: 'shopping', amount: 2000000 },
     ],
+    debts: [],
+    fixedExpenses: [],
+    savings: [],
     settings: { theme: 'light', defaultTaxRate: 1.5 },
   }
 }

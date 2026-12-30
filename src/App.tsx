@@ -34,6 +34,10 @@ import {
   ImagePlus,
   CalendarRange,
   Percent,
+  Wrench,
+  Gamepad2,
+  PiggyBank,
+  NotebookTabs,
 } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import {
@@ -48,7 +52,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { AppData, Category, Transaction, TransactionType } from './types'
+import type { AppData, Category, Debt, FixedExpense, Saving, Transaction, TransactionType } from './types'
 import { createDemoData } from './data'
 import { loadAccountData, saveAccountData } from './lib/cloudStore'
 import { getReceiptUrl, removeReceipt, uploadReceipt, validateImage } from './lib/receiptStore'
@@ -63,9 +67,11 @@ import {
   validateImportedData,
 } from './utils'
 import './App.css'
+import { ClockBadge, GamesPage, UtilitiesPage, WeatherBadge } from './ExtraPages'
+import { useWeather } from './useWeather'
 
-type Page = 'overview' | 'transactions' | 'budgets' | 'categories' | 'settings'
-type Modal = 'transaction' | 'category' | 'budget' | null
+type Page = 'overview' | 'transactions' | 'budgets' | 'debts' | 'categories' | 'settings' | 'utilities' | 'games'
+type Modal = 'transaction' | 'category' | 'debt' | null
 
 const iconMap = {
   briefcase: BriefcaseBusiness,
@@ -312,16 +318,28 @@ function AccountDataGate({ user }: { user: User }) {
 function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: User | null; initialData: AppData; demo?: boolean; onExitDemo?: () => void }) {
   const [data, setData] = useState<AppData>(initialData)
   const [today] = useState(() => new Date())
+  const [now, setNow] = useState(() => new Date())
   const [page, setPage] = useState<Page>('overview')
   const [mobileMenu, setMobileMenu] = useState(false)
   const [modal, setModal] = useState<Modal>(null)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
+  const [editingDebt, setEditingDebt] = useState<Debt | null>(null)
   const [toast, setToast] = useState('')
   const [syncStatus, setSyncStatus] = useState<'saving' | 'saved' | 'error' | 'demo'>(demo ? 'demo' : 'saving')
   const [syncAttempt, setSyncAttempt] = useState(0)
   const [receiptUrls, setReceiptUrls] = useState<Record<string, string | null>>({})
   const importInputRef = useRef<HTMLInputElement>(null)
+  const avatarInputRef = useRef<HTMLInputElement>(null)
+  const avatarKey = `finova-avatar:${demo ? 'demo' : user?.id || 'guest'}`
+  const [avatar, setAvatar] = useState(() => {
+    try {
+      return localStorage.getItem(avatarKey) || ''
+    } catch {
+      return ''
+    }
+  })
+  const weather = useWeather()
 
   const updateData = (updater: (current: AppData) => AppData) => {
     if (!demo) setSyncStatus('saving')
@@ -371,12 +389,47 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
   }, [data.settings.theme])
 
   useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 2600)
     return () => window.clearTimeout(timer)
   }, [toast])
 
   const notify = (message: string) => setToast(message)
+  const saveAvatar = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    event.target.value = ''
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      notify('Ảnh đại diện cần là tệp hình ảnh tối đa 5 MB.')
+      return
+    }
+    try {
+      const bitmap = await createImageBitmap(file)
+      const canvas = document.createElement('canvas')
+      const size = 256
+      canvas.width = size
+      canvas.height = size
+      const scale = Math.max(size / bitmap.width, size / bitmap.height)
+      const width = bitmap.width * scale
+      const height = bitmap.height * scale
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Không xử lý được ảnh trên thiết bị này.')
+      context.drawImage(bitmap, (size - width) / 2, (size - height) / 2, width, height)
+      bitmap.close()
+      const image = canvas.toDataURL('image/jpeg', 0.78)
+      localStorage.setItem(avatarKey, image)
+      setAvatar(image)
+      notify('Đã cập nhật ảnh đại diện trên thiết bị này.')
+    } catch (avatarError) {
+      notify(avatarError instanceof Error ? avatarError.message : 'Không thể lưu ảnh đại diện.')
+    }
+  }
+
   const retrySync = () => {
     setSyncStatus('saving')
     setSyncAttempt((value) => value + 1)
@@ -408,6 +461,32 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
   const openEditCategory = (category: Category) => {
     setEditingCategory(category)
     setModal('category')
+  }
+
+  const openNewDebt = () => {
+    setEditingDebt(null)
+    setModal('debt')
+  }
+
+  const openEditDebt = (debt: Debt) => {
+    setEditingDebt(debt)
+    setModal('debt')
+  }
+
+  const saveDebt = (debt: Debt) => {
+    updateData((current) => ({
+      ...current,
+      debts: editingDebt
+        ? current.debts.map((item) => item.id === debt.id ? debt : item)
+        : [debt, ...current.debts],
+    }))
+    setModal(null)
+    notify(editingDebt ? 'Đã cập nhật khoản ghi nợ' : 'Đã thêm khoản ghi nợ')
+  }
+
+  const deleteDebt = (id: string) => {
+    updateData((current) => ({ ...current, debts: current.debts.filter((item) => item.id !== id) }))
+    notify('Đã xóa khoản ghi nợ')
   }
 
   const saveTransaction = async (transaction: Transaction, receipt?: File) => {
@@ -524,7 +603,12 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
         } else {
           const imported = JSON.parse(String(reader.result))
           if (!validateImportedData(imported)) throw new Error('invalid')
-          updateData(() => imported)
+          updateData(() => ({
+            ...imported,
+            debts: Array.isArray(imported.debts) ? imported.debts : [],
+            fixedExpenses: Array.isArray(imported.fixedExpenses) ? imported.fixedExpenses : [],
+            savings: Array.isArray(imported.savings) ? imported.savings : [],
+          }))
           notify('Đã khôi phục dữ liệu JSON')
         }
       } catch {
@@ -540,8 +624,21 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
     { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
     { id: 'transactions', label: 'Giao dịch', icon: ReceiptText },
     { id: 'budgets', label: 'Ngân sách', icon: Target },
+    { id: 'debts', label: 'Sổ ghi nợ', icon: NotebookTabs },
+    { id: 'utilities', label: 'Tiện ích', icon: Wrench },
+    { id: 'games', label: 'Trò chơi', icon: Gamepad2 },
     { id: 'categories', label: 'Danh mục', icon: SlidersHorizontal },
   ]
+  const pageGuides: Record<Page, string> = {
+    overview: 'Xem tổng thu, chi và số dư theo tháng. Chọn kỳ báo cáo ở phía trên; dùng “Thêm giao dịch” để ghi khoản thu hoặc chi.',
+    transactions: 'Dùng bộ lọc để tìm giao dịch theo thời gian, loại hoặc danh mục. Nhấn biểu tượng bút để sửa, thùng rác để xóa.',
+    budgets: 'Nhập hạn mức chi tiêu tháng cho từng danh mục rồi nhấn Lưu. Thanh màu giúp bạn theo dõi mức đã sử dụng.',
+    debts: 'Ghi các khoản phải thu hoặc phải trả. Chọn ngày phát sinh, ngày đến hạn và cập nhật trạng thái đã trả hoặc chưa trả.',
+    categories: 'Tạo hoặc sửa danh mục thu chi để sổ giao dịch phù hợp hơn với nhu cầu của bạn.',
+    settings: 'Chọn giao diện, cài tỷ lệ thuế ước tính và xuất/nhập bản sao lưu dữ liệu.',
+    utilities: 'Thời tiết cần quyền vị trí; QR cần quyền camera và HTTPS. Tỷ giá cần Internet. Nhắc giờ chỉ hoạt động khi trang này đang mở.',
+    games: 'Chọn đáp án trong trò đố vui, thử gợi ý thơ theo chủ đề hoặc bấm để đọc câu châm ngôn khác.',
+  }
 
   return (
     <div className="app-shell">
@@ -568,7 +665,14 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
             {data.settings.theme === 'light' ? <Moon size={19} /> : <Sun size={19} />}
             <span>{data.settings.theme === 'light' ? 'Giao diện tối' : 'Giao diện sáng'}</span>
           </button>
-          <div className="profile"><div className="avatar">{demo ? 'DE' : (user?.email || 'U').slice(0, 2).toUpperCase()}</div><div><strong>{demo ? 'Tài khoản dùng thử' : user?.email}</strong><span>{demo ? 'Dữ liệu mẫu · chỉ trong phiên này' : 'Tài khoản Supabase'}</span></div></div>
+          <div className="profile">
+            <button className="avatar-button" onClick={() => avatarInputRef.current?.click()} title="Thay đổi ảnh đại diện" aria-label="Thay đổi ảnh đại diện">
+              {avatar ? <img className="avatar" src={avatar} alt="" /> : <span className="avatar">{demo ? 'DE' : (user?.email || 'U').slice(0, 2).toUpperCase()}</span>}
+              <span className="avatar-edit"><ImagePlus size={12} /></span>
+            </button>
+            <div><strong>{demo ? 'Tài khoản dùng thử' : user?.email}</strong><span>{demo ? 'Dữ liệu mẫu · chỉ trong phiên này' : 'Tài khoản Supabase'}</span></div>
+            <input ref={avatarInputRef} className="avatar-file-input" type="file" accept="image/*" onChange={(event) => void saveAvatar(event)} />
+          </div>
           <button className="nav-item signout-button" onClick={() => { void signOut() }}><LogOut size={19} /><span>{demo ? 'Thoát dùng thử' : 'Đăng xuất'}</span></button>
         </div>
       </aside>
@@ -581,11 +685,18 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
             <span>{new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(today)}</span>
             <strong>{new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(today)}</strong>
           </div>
+          <ClockBadge now={now} />
+          <WeatherBadge controller={weather} />
           <button className={`sync-indicator ${visibleSyncStatus}`} onClick={() => visibleSyncStatus === 'error' && retrySync()} title={visibleSyncStatus === 'error' ? 'Bấm để thử đồng bộ lại' : undefined}>
             <i />{visibleSyncStatus === 'demo' ? 'Bản demo · không lưu dữ liệu' : visibleSyncStatus === 'saving' ? 'Đang đồng bộ...' : visibleSyncStatus === 'error' ? 'Lỗi đồng bộ · Thử lại' : 'Đã đồng bộ'}
           </button>
           <button className="top-add" onClick={openNewTransaction}><Plus size={18} /><span>Thêm giao dịch</span></button>
         </header>
+
+        <details className="beginner-guide">
+          <summary><span>Hướng dẫn nhanh cho người mới</span><span className="guide-page">{navItems.find((item) => item.id === page)?.label || 'Cài đặt'}</span></summary>
+          <p>{pageGuides[page]}</p>
+        </details>
 
         {page === 'overview' && <Overview data={data} onAdd={openNewTransaction} onPage={setPage} onEdit={openEditTransaction} />}
         {page === 'transactions' && <TransactionsPage data={data} receiptUrls={receiptUrls} onAdd={openNewTransaction} onEdit={openEditTransaction} onDelete={deleteTransaction} onExportCSV={(transactions) => exportCSV({ ...data, transactions })} />}
@@ -596,8 +707,24 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
             return { ...current, budgets }
           })
           notify('Đã cập nhật hạn mức')
-        }} />}
+        }} onFixedSave={(fixed) => updateData((current) => {
+          const fixedExpenses = fixed.id
+            ? current.fixedExpenses.map((item) => item.id === fixed.id ? fixed : item)
+            : [fixed, ...current.fixedExpenses]
+          return { ...current, fixedExpenses }
+        })} onFixedDelete={(id) => updateData((current) => ({ ...current, fixedExpenses: current.fixedExpenses.filter((item) => item.id !== id) }))} onSavingSave={(saving) => updateData((current) => {
+          const savings = saving.id
+            ? current.savings.map((item) => item.id === saving.id ? saving : item)
+            : [saving, ...current.savings]
+          return { ...current, savings }
+        })} onSavingDelete={(id) => updateData((current) => ({ ...current, savings: current.savings.filter((item) => item.id !== id) }))} />}
+        {page === 'debts' && <DebtsPage data={data} onAdd={openNewDebt} onEdit={openEditDebt} onDelete={deleteDebt} onToggleStatus={(id) => updateData((current) => ({
+          ...current,
+          debts: current.debts.map((item) => item.id === id ? { ...item, status: item.status === 'paid' ? 'unpaid' : 'paid' } : item),
+        }))} />}
         {page === 'categories' && <CategoriesPage data={data} onAdd={openNewCategory} onEdit={openEditCategory} onDelete={deleteCategory} />}
+        {page === 'utilities' && <UtilitiesPage weather={weather} />}
+        {page === 'games' && <GamesPage />}
         {page === 'settings' && (
           <SettingsPage
             data={data}
@@ -633,6 +760,13 @@ function FinanceApp({ user, initialData, demo = false, onExitDemo }: { user: Use
           category={editingCategory}
           onClose={() => setModal(null)}
           onSave={saveCategory}
+        />
+      )}
+      {modal === 'debt' && (
+        <DebtModal
+          debt={editingDebt}
+          onClose={() => setModal(null)}
+          onSave={saveDebt}
         />
       )}
       {toast && <div className="toast">{toast}</div>}
@@ -700,6 +834,25 @@ function Overview({ data, onAdd, onPage, onEdit }: { data: AppData; onAdd: () =>
         <article className="summary-card"><div className="summary-icon red"><ArrowUpRight size={20} /></div><div><span>Tổng chi</span><strong>{formatMoney(totals.expense)}</strong><small>Trong kỳ đã chọn</small></div></article>
         <article className="summary-card tax-summary"><div className="summary-icon orange"><Percent size={20} /></div><div><span>Thuế ước tính</span><strong>{formatMoney(totals.tax)}</strong><small>Tính theo tỷ lệ từng khoản thu</small></div></article>
         <article className="summary-card balance"><div className="summary-icon purple"><CircleDollarSign size={20} /></div><div><span>Số dư sau thuế dự kiến</span><strong>{formatMoney(totals.income - totals.expense - totals.tax)}</strong><small>{totals.income - totals.expense - totals.tax >= 0 ? 'Thu trừ chi và thuế ước tính' : 'Cần kiểm soát chi tiêu'}</small></div></article>
+      </section>
+
+      <section className="finance-planner-grid">
+        <article className="planner-card receivable">
+          <div className="planner-icon"><NotebookTabs size={20} /></div>
+          <div><span>Nợ phải thu</span><strong>{formatMoney(data.debts.filter((item) => item.type === 'receivable' && item.status === 'unpaid').reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.debts.filter((item) => item.type === 'receivable' && item.status === 'unpaid').length} khoản chưa thu</small></div>
+        </article>
+        <article className="planner-card payable">
+          <div className="planner-icon"><WalletCards size={20} /></div>
+          <div><span>Nợ phải trả</span><strong>{formatMoney(data.debts.filter((item) => item.type === 'payable' && item.status === 'unpaid').reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.debts.filter((item) => item.type === 'payable' && item.status === 'unpaid').length} khoản chưa trả</small></div>
+        </article>
+        <article className="planner-card fixed">
+          <div className="planner-icon"><CalendarRange size={20} /></div>
+          <div><span>Chi cố định / tháng</span><strong>{formatMoney(data.fixedExpenses.reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.fixedExpenses.length} khoản đã nhập</small></div>
+        </article>
+        <article className="planner-card saving">
+          <div className="planner-icon"><PiggyBank size={20} /></div>
+          <div><span>Tiền tiết kiệm</span><strong>{formatMoney(data.savings.reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.savings.length} khoản đã tiết kiệm</small></div>
+        </article>
       </section>
 
       <section className="charts-grid">
@@ -823,12 +976,33 @@ function TransactionsPage({ data, receiptUrls, onAdd, onEdit, onDelete, onExport
   )
 }
 
-function BudgetsPage({ data, onSave }: { data: AppData; onSave: (categoryId: string, amount: number) => void }) {
+function BudgetsPage({
+  data,
+  onSave,
+  onFixedSave,
+  onFixedDelete,
+  onSavingSave,
+  onSavingDelete,
+}: {
+  data: AppData
+  onSave: (categoryId: string, amount: number) => void
+  onFixedSave: (fixed: FixedExpense) => void
+  onFixedDelete: (id: string) => void
+  onSavingSave: (saving: Saving) => void
+  onSavingDelete: (id: string) => void
+}) {
   const expenseCategories = data.categories.filter((category) => category.type === 'expense')
   const [month] = useState(() => new Date())
+  const [fixedName, setFixedName] = useState('')
+  const [fixedAmount, setFixedAmount] = useState('')
+  const [fixedDueDay, setFixedDueDay] = useState('1')
+  const [savingName, setSavingName] = useState('')
+  const [savingAmount, setSavingAmount] = useState('')
+  const [savingDate, setSavingDate] = useState(() => toISODate(new Date()))
+
   return (
     <div className="content">
-      <div className="page-heading"><div><p>KIỂM SOÁT CHI TIÊU</p><h1>Hạn mức ngân sách</h1></div></div>
+      <div className="page-heading"><div><p>KIỂM SOÁT CHI TIÊU</p><h1>Ngân sách & kế hoạch tháng</h1></div></div>
       <section className="budget-grid">
         {expenseCategories.map((category) => {
           const budget = data.budgets.find((item) => item.categoryId === category.id)?.amount || 0
@@ -847,6 +1021,175 @@ function BudgetsPage({ data, onSave }: { data: AppData; onSave: (categoryId: str
           )
         })}
       </section>
+
+      <section className="planner-section-grid">
+        <article className="panel planner-panel">
+          <div className="panel-head"><div><span>Chi định kỳ hàng tháng</span><strong>Chi tiêu cố định</strong></div><span className="planner-total">{formatMoney(data.fixedExpenses.reduce((sum, item) => sum + item.amount, 0))}</span></div>
+          <form className="planner-form" onSubmit={(event) => {
+            event.preventDefault()
+            const amount = Number(fixedAmount)
+            if (!fixedName.trim() || amount < 1) return
+            onFixedSave({ id: `fixed-${Date.now()}`, name: fixedName.trim(), amount, dueDay: Math.max(1, Math.min(31, Number(fixedDueDay) || 1)), note: '' })
+            setFixedName('')
+            setFixedAmount('')
+          }}>
+            <input value={fixedName} onChange={(event) => setFixedName(event.target.value)} placeholder="Tên khoản cố định" required />
+            <input type="number" min="1" value={fixedAmount} onChange={(event) => setFixedAmount(event.target.value)} placeholder="Số tiền" required />
+            <input type="number" min="1" max="31" value={fixedDueDay} onChange={(event) => setFixedDueDay(event.target.value)} aria-label="Ngày thanh toán" />
+            <button type="submit"><Plus size={16} />Thêm</button>
+          </form>
+          <div className="planner-list">
+            {data.fixedExpenses.map((item) => (
+              <div className="planner-row" key={item.id}>
+                <div className="planner-row-icon purple"><CalendarRange size={17} /></div>
+                <div><strong>{item.name}</strong><span>Ngày {item.dueDay} hàng tháng</span></div>
+                <b>{formatMoney(item.amount)}</b>
+                <button className="danger-icon" onClick={() => onFixedDelete(item.id)} aria-label={`Xóa ${item.name}`}><Trash2 size={15} /></button>
+              </div>
+            ))}
+            {!data.fixedExpenses.length && <div className="small-empty">Chưa có chi tiêu cố định</div>}
+          </div>
+        </article>
+
+        <article className="panel planner-panel">
+          <div className="panel-head"><div><span>Quỹ tích lũy cá nhân</span><strong>Tiền tiết kiệm</strong></div><span className="planner-total">{formatMoney(data.savings.reduce((sum, item) => sum + item.amount, 0))}</span></div>
+          <form className="planner-form saving-form" onSubmit={(event) => {
+            event.preventDefault()
+            const amount = Number(savingAmount)
+            if (!savingName.trim() || amount < 1) return
+            onSavingSave({ id: `saving-${Date.now()}`, name: savingName.trim(), amount, date: savingDate, note: '' })
+            setSavingName('')
+            setSavingAmount('')
+          }}>
+            <input value={savingName} onChange={(event) => setSavingName(event.target.value)} placeholder="Tên quỹ hoặc mục tiêu" required />
+            <input type="number" min="1" value={savingAmount} onChange={(event) => setSavingAmount(event.target.value)} placeholder="Số tiền" required />
+            <input type="date" value={savingDate} onChange={(event) => setSavingDate(event.target.value)} aria-label="Ngày tiết kiệm" />
+            <button type="submit"><Plus size={16} />Thêm</button>
+          </form>
+          <div className="planner-list">
+            {data.savings.map((item) => (
+              <div className="planner-row" key={item.id}>
+                <div className="planner-row-icon green"><PiggyBank size={17} /></div>
+                <div><strong>{item.name}</strong><span>{parseISODate(item.date).toLocaleDateString('vi-VN')}</span></div>
+                <b>{formatMoney(item.amount)}</b>
+                <button className="danger-icon" onClick={() => onSavingDelete(item.id)} aria-label={`Xóa ${item.name}`}><Trash2 size={15} /></button>
+              </div>
+            ))}
+            {!data.savings.length && <div className="small-empty">Chưa có tiền tiết kiệm</div>}
+          </div>
+        </article>
+      </section>
+    </div>
+  )
+}
+
+function DebtsPage({
+  data,
+  onAdd,
+  onEdit,
+  onDelete,
+  onToggleStatus,
+}: {
+  data: AppData
+  onAdd: () => void
+  onEdit: (debt: Debt) => void
+  onDelete: (id: string) => void
+  onToggleStatus: (id: string) => void
+}) {
+  const [filter, setFilter] = useState<'all' | Debt['type']>('all')
+  const [status, setStatus] = useState<'all' | Debt['status']>('all')
+  const [search, setSearch] = useState('')
+  const filtered = data.debts.filter((item) => {
+    const matchesType = filter === 'all' || item.type === filter
+    const matchesStatus = status === 'all' || item.status === status
+    const matchesSearch = `${item.person} ${item.note}`.toLowerCase().includes(search.toLowerCase())
+    return matchesType && matchesStatus && matchesSearch
+  })
+  const receivable = data.debts.filter((item) => item.type === 'receivable' && item.status === 'unpaid').reduce((sum, item) => sum + item.amount, 0)
+  const payable = data.debts.filter((item) => item.type === 'payable' && item.status === 'unpaid').reduce((sum, item) => sum + item.amount, 0)
+
+  return (
+    <div className="content">
+      <div className="page-heading">
+        <div><p>THEO DÕI CÔNG NỢ</p><h1>Sổ ghi nợ</h1></div>
+        <button className="desktop-add" onClick={onAdd}><Plus size={18} /> Thêm khoản nợ</button>
+      </div>
+      <section className="debt-summary-grid">
+        <article className="debt-summary receivable"><div className="planner-icon"><NotebookTabs size={20} /></div><div><span>Nợ phải thu còn lại</span><strong>{formatMoney(receivable)}</strong></div></article>
+        <article className="debt-summary payable"><div className="planner-icon"><WalletCards size={20} /></div><div><span>Nợ phải trả còn lại</span><strong>{formatMoney(payable)}</strong></div></article>
+        <article className="debt-summary balance"><div className="planner-icon"><CircleDollarSign size={20} /></div><div><span>Chênh lệch công nợ</span><strong>{formatMoney(receivable - payable)}</strong></div></article>
+      </section>
+      <section className="panel debt-panel">
+        <div className="debt-toolbar">
+          <div className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm người hoặc ghi chú" /></div>
+          <select value={filter} onChange={(event) => setFilter(event.target.value as 'all' | Debt['type'])}><option value="all">Tất cả loại nợ</option><option value="receivable">Nợ phải thu</option><option value="payable">Nợ phải trả</option></select>
+          <select value={status} onChange={(event) => setStatus(event.target.value as 'all' | Debt['status'])}><option value="all">Tất cả trạng thái</option><option value="unpaid">Chưa trả</option><option value="paid">Đã trả</option></select>
+        </div>
+        {filtered.length ? (
+          <div className="debt-list">
+            {filtered.map((item) => (
+              <article className="debt-row" key={item.id}>
+                <div className={`debt-kind ${item.type}`}><span>{item.type === 'receivable' ? 'Phải thu' : 'Phải trả'}</span></div>
+                <div className="debt-main"><strong>{item.person}</strong><span>{item.note || 'Không có ghi chú'}</span></div>
+                <div className="debt-dates"><span>Ngày ghi: {parseISODate(item.date).toLocaleDateString('vi-VN')}</span><span>Đến hạn: {item.dueDate ? parseISODate(item.dueDate).toLocaleDateString('vi-VN') : 'Không đặt'}</span></div>
+                <strong className="debt-amount">{formatMoney(item.amount)}</strong>
+                <button className={`debt-status ${item.status}`} onClick={() => onToggleStatus(item.id)}>{item.status === 'paid' ? 'Đã trả' : 'Chưa trả'}</button>
+                <div className="row-actions"><button onClick={() => onEdit(item)} aria-label="Sửa khoản nợ"><Pencil size={15} /></button><button onClick={() => onDelete(item.id)} aria-label="Xóa khoản nợ"><Trash2 size={15} /></button></div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state"><div><NotebookTabs size={24} /></div><strong>Chưa có khoản ghi nợ</strong><span>Thêm khoản phải thu hoặc phải trả để theo dõi</span><button onClick={onAdd}><Plus size={16} /> Thêm khoản nợ</button></div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function DebtModal({ debt, onClose, onSave }: { debt: Debt | null; onClose: () => void; onSave: (debt: Debt) => void }) {
+  const [type, setType] = useState<Debt['type']>(debt?.type || 'receivable')
+  const [person, setPerson] = useState(debt?.person || '')
+  const [amount, setAmount] = useState(debt ? String(debt.amount) : '')
+  const [date, setDate] = useState(debt?.date || toISODate(new Date()))
+  const [dueDate, setDueDate] = useState(debt?.dueDate || '')
+  const [note, setNote] = useState(debt?.note || '')
+  const [status, setStatus] = useState<Debt['status']>(debt?.status || 'unpaid')
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const numericAmount = Number(amount)
+    if (!person.trim() || numericAmount < 1) return
+    onSave({
+      id: debt?.id || `debt-${Date.now()}`,
+      type,
+      person: person.trim(),
+      amount: numericAmount,
+      date,
+      dueDate,
+      note: note.trim(),
+      status,
+      createdAt: debt?.createdAt || new Date().toISOString(),
+    })
+  }
+
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true">
+      <form className="modal debt-modal" onSubmit={submit}>
+        <div className="modal-head"><div><span>{debt ? 'Chỉnh sửa công nợ' : 'Thêm công nợ mới'}</span><h2>Sổ ghi nợ</h2></div><button type="button" onClick={onClose}><X size={20} /></button></div>
+        <div className="type-switch">
+          <button type="button" className={type === 'receivable' ? 'active income' : ''} onClick={() => setType('receivable')}><ArrowDownLeft size={17} />Nợ phải thu</button>
+          <button type="button" className={type === 'payable' ? 'active expense' : ''} onClick={() => setType('payable')}><ArrowUpRight size={17} />Nợ phải trả</button>
+        </div>
+        <label>Tên người / đơn vị<input value={person} onChange={(event) => setPerson(event.target.value)} placeholder="Ví dụ: Anh Nam, Công ty ABC" required /></label>
+        <label>Số tiền (VNĐ)<input className="amount-input" type="number" min="1" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0" required /></label>
+        <div className="accounting-fields">
+          <label>Ngày ghi nợ<input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></label>
+          <label>Ngày đến hạn<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+        </div>
+        <label>Ghi chú<input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ví dụ: Tiền mua hàng..." /></label>
+        <label>Trạng thái<select value={status} onChange={(event) => setStatus(event.target.value as Debt['status'])}><option value="unpaid">Chưa trả</option><option value="paid">Đã trả</option></select></label>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Hủy</button><button type="submit" className="primary-button">Lưu khoản nợ</button></div>
+      </form>
     </div>
   )
 }

@@ -31,11 +31,42 @@ export interface Budget {
   amount: number
 }
 
+export interface Debt {
+  id: string
+  type: 'receivable' | 'payable'
+  person: string
+  amount: number
+  date: string
+  dueDate: string
+  note: string
+  status: 'paid' | 'unpaid'
+  createdAt: string
+}
+
+export interface FixedExpense {
+  id: string
+  name: string
+  amount: number
+  dueDay: number
+  note: string
+}
+
+export interface Saving {
+  id: string
+  name: string
+  amount: number
+  date: string
+  note: string
+}
+
 export interface AppData {
   version: 1
   categories: Category[]
   transactions: Transaction[]
   budgets: Budget[]
+  debts: Debt[]
+  fixedExpenses: FixedExpense[]
+  savings: Saving[]
   settings: {
     theme: 'light' | 'dark'
     defaultTaxRate?: number
