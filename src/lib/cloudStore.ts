@@ -12,6 +12,9 @@ export function newAccountData(): AppData {
     categories: defaultCategories.map((category) => ({ ...category })),
     transactions: [],
     budgets: [],
+    debts: [],
+    fixedExpenses: [],
+    savings: [],
     settings: { theme: 'light', defaultTaxRate: 0 },
   }
 }
@@ -33,6 +36,9 @@ export async function loadAccountData(user: User): Promise<AppData> {
   }
   return {
     ...data.data,
+    debts: Array.isArray(data.data.debts) ? data.data.debts : [],
+    fixedExpenses: Array.isArray(data.data.fixedExpenses) ? data.data.fixedExpenses : [],
+    savings: Array.isArray(data.data.savings) ? data.data.savings : [],
     settings: {
       theme: data.data.settings?.theme || 'light',
       defaultTaxRate: data.data.settings?.defaultTaxRate ?? 0,

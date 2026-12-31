@@ -20,6 +20,18 @@ Không đặt `service_role` key trong `.env.local`, frontend, GitHub hay Netlif
 - Sổ giao dịch lọc theo ngày/khoảng ngày, loại, danh mục và từ khóa; có thể sửa, xóa, nhập/xuất dữ liệu.
 - Mỗi khoản thu/chi lưu ngày, đối tác, người thu/chi, nguồn thu, danh mục; có thêm phương thức thanh toán, mã hóa đơn/tham chiếu và ảnh chứng từ.
 - Khoản thu hỗ trợ tỷ lệ thuế ước tính riêng; khoản chi hỗ trợ ngân sách theo danh mục. Danh mục và tỷ lệ thuế mặc định có thể tùy chỉnh.
+- Thanh điều hướng có đồng hồ thời gian thực, thời tiết theo vị trí, ảnh đại diện lưu trên thiết bị và hướng dẫn nhanh theo từng mục.
+- Mục Tiện ích gồm lịch âm/dương Việt Nam, quy đổi tỷ giá tham khảo, thời tiết, quét QR bằng camera và nhắc giờ có âm báo khi ứng dụng đang mở.
+- Mục Trò chơi có đố vui tính điểm, gợi ý thơ theo chủ đề bằng mẫu có sẵn và châm ngôn đời sống.
+- Tổng quan hiển thị nhanh công nợ phải thu/phải trả, chi cố định hàng tháng và tổng tiền tiết kiệm; các mục có thể quản lý tại Ngân sách và Sổ ghi nợ.
+
+## Quyền trình duyệt và giới hạn tiện ích
+
+- Thời tiết hỏi quyền vị trí khi mở ứng dụng và lấy dữ liệu hiện tại từ Open-Meteo; tỷ giá cần kết nối Internet.
+- Quét QR cần HTTPS (hoặc localhost), quyền camera và trình duyệt hỗ trợ `BarcodeDetector` (Chrome/Edge mới). Finova không tự mở đường dẫn được quét.
+- Ảnh đại diện được thu nhỏ và lưu cục bộ trên thiết bị/trình duyệt hiện tại, không đồng bộ qua Supabase.
+- Nhắc giờ và âm báo chỉ chạy khi trang Tiện ích vẫn đang mở; trình duyệt có thể hạn chế âm thanh/thông báo khi ứng dụng ở nền.
+- Các tính năng trên không thay thế tư vấn tài chính, thời tiết khẩn cấp hoặc tỷ giá giao dịch chính thức.
 
 ## Dùng Finova như ứng dụng trên điện thoại
 
