@@ -76,7 +76,7 @@ main { flex: 1; min-width: 0; }
 .planner-card small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
 .planner-card.receivable .planner-icon { background: #eaf8f3; color: var(--green); }
 .planner-card.payable .planner-icon { background: #fff0ef; color: var(--red); }
-.planner-card.fixed .planner-icon { background: #fff5e5; color: #d78a09; }
+.planner-card.fixed-expense .planner-icon { background: #fff5e5; color: #d78a09; }
 .planner-card.saving .planner-icon { background: #eeefff; color: var(--primary); }
 .heading-actions { display: flex; align-items: center; gap: 9px; }
 .dashboard-period { min-height: 40px; display: flex; align-items: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--primary); }

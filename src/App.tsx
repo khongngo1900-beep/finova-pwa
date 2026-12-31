@@ -845,7 +845,7 @@ function Overview({ data, onAdd, onPage, onEdit }: { data: AppData; onAdd: () =>
           <div className="planner-icon"><WalletCards size={20} /></div>
           <div><span>Nợ phải trả</span><strong>{formatMoney(data.debts.filter((item) => item.type === 'payable' && item.status === 'unpaid').reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.debts.filter((item) => item.type === 'payable' && item.status === 'unpaid').length} khoản chưa trả</small></div>
         </article>
-        <article className="planner-card fixed">
+        <article className="planner-card fixed-expense">
           <div className="planner-icon"><CalendarRange size={20} /></div>
           <div><span>Chi cố định / tháng</span><strong>{formatMoney(data.fixedExpenses.reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.fixedExpenses.length} khoản đã nhập</small></div>
         </article>
