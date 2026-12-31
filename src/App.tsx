@@ -838,29 +838,29 @@ function Overview({ data, onAdd, onPage, onEdit }: { data: AppData; onAdd: () =>
         </div>
       </div>
       <section className="summary-grid">
-        <article className="summary-card"><div className="summary-icon green"><ArrowDownLeft size={20} /></div><div><span>Tổng doanh thu</span><strong>{formatMoney(totals.income)}</strong><small>Trong kỳ đã chọn</small></div></article>
-        <article className="summary-card"><div className="summary-icon red"><ArrowUpRight size={20} /></div><div><span>Tổng chi</span><strong>{formatMoney(totals.expense)}</strong><small>Trong kỳ đã chọn</small></div></article>
-        <article className="summary-card tax-summary"><div className="summary-icon orange"><Percent size={20} /></div><div><span>Thuế ước tính</span><strong>{formatMoney(totals.tax)}</strong><small>Tính theo tỷ lệ từng khoản thu</small></div></article>
-        <article className="summary-card balance"><div className="summary-icon purple"><CircleDollarSign size={20} /></div><div><span>Số dư sau thuế dự kiến</span><strong>{formatMoney(totals.income - totals.expense - totals.tax)}</strong><small>{totals.income - totals.expense - totals.tax >= 0 ? 'Thu trừ chi và thuế ước tính' : 'Cần kiểm soát chi tiêu'}</small></div></article>
+        <button type="button" className="summary-card overview-link" onClick={() => onPage('transactions')}><div className="summary-icon green"><ArrowDownLeft size={20} /></div><div><span>Tổng doanh thu</span><strong>{formatMoney(totals.income)}</strong><small>Trong kỳ đã chọn · Xem giao dịch</small></div></button>
+        <button type="button" className="summary-card overview-link" onClick={() => onPage('transactions')}><div className="summary-icon red"><ArrowUpRight size={20} /></div><div><span>Tổng chi</span><strong>{formatMoney(totals.expense)}</strong><small>Trong kỳ đã chọn · Xem giao dịch</small></div></button>
+        <button type="button" className="summary-card tax-summary overview-link" onClick={() => onPage('transactions')}><div className="summary-icon orange"><Percent size={20} /></div><div><span>Thuế ước tính</span><strong>{formatMoney(totals.tax)}</strong><small>Tính theo tỷ lệ từng khoản thu · Chi tiết</small></div></button>
+        <button type="button" className="summary-card balance overview-link" onClick={() => onPage('transactions')}><div className="summary-icon purple"><CircleDollarSign size={20} /></div><div><span>Số dư sau thuế dự kiến</span><strong>{formatMoney(totals.income - totals.expense - totals.tax)}</strong><small>{totals.income - totals.expense - totals.tax >= 0 ? 'Thu trừ chi và thuế ước tính' : 'Cần kiểm soát chi tiêu'} · Mở sổ cái</small></div></button>
       </section>
 
       <section className="finance-planner-grid">
-        <article className="planner-card receivable">
+        <button type="button" className="planner-card receivable overview-link" onClick={() => onPage('debts')}>
           <div className="planner-icon"><NotebookTabs size={20} /></div>
           <div><span>Nợ phải thu</span><strong>{formatMoney(data.debts.filter((item) => item.type === 'receivable' && item.status === 'unpaid').reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.debts.filter((item) => item.type === 'receivable' && item.status === 'unpaid').length} khoản chưa thu</small></div>
-        </article>
-        <article className="planner-card payable">
+        </button>
+        <button type="button" className="planner-card payable overview-link" onClick={() => onPage('debts')}>
           <div className="planner-icon"><WalletCards size={20} /></div>
           <div><span>Nợ phải trả</span><strong>{formatMoney(data.debts.filter((item) => item.type === 'payable' && item.status === 'unpaid').reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.debts.filter((item) => item.type === 'payable' && item.status === 'unpaid').length} khoản chưa trả</small></div>
-        </article>
-        <article className="planner-card fixed-expense">
+        </button>
+        <button type="button" className="planner-card fixed-expense overview-link" onClick={() => onPage('budgets')}>
           <div className="planner-icon"><CalendarRange size={20} /></div>
           <div><span>Chi cố định / tháng</span><strong>{formatMoney(data.fixedExpenses.reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.fixedExpenses.length} khoản đã nhập</small></div>
-        </article>
-        <article className="planner-card saving">
+        </button>
+        <button type="button" className="planner-card saving overview-link" onClick={() => onPage('budgets')}>
           <div className="planner-icon"><PiggyBank size={20} /></div>
           <div><span>Tiền tiết kiệm</span><strong>{formatMoney(data.savings.reduce((sum, item) => sum + item.amount, 0))}</strong><small>{data.savings.length} khoản đã tiết kiệm</small></div>
-        </article>
+        </button>
       </section>
 
       <section className="charts-grid">
